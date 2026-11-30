@@ -119,9 +119,11 @@
   }
 
   // 확인 창 미리 읽기 4건. 엔진 표시용 /v2/api/basic 실패는 null 로 받아 저장을 막지 않는다.
-  function preloadAll(get) {
+  // 1130-02: 다섯째 = 종목 바꾸기 확인(checkUrl 이 없거나 읽기 실패면 null — 화면이 종목 바꾸기를 닫는다)
+  function preloadAll(get, checkUrl) {
     return Promise.all([get("/v2/api/status"), get("/v2/api/assets"),
-      get("/v2/api/params/current"), get("/v2/api/basic").catch(function () { return null; })]);
+      get("/v2/api/params/current"), get("/v2/api/basic").catch(function () { return null; }),
+      checkUrl ? get(checkUrl).catch(function () { return null; }) : Promise.resolve(null)]);
   }
 
   function runBtnLabel(source) {
@@ -160,12 +162,14 @@
   }
 
   function runButtonDisabled(s) {
-    return !s.preloaded || !s.hasTicker || !!s.saving || !!s.running || !!s.ran || s.plan === "disabled";
+    return !s.preloaded || !s.hasTicker || !!s.saving || !!s.running || !!s.ran || s.plan === "disabled" || !!s.blocked;
   }
 
   // 엔진 결과(GET /v2/api/control/result) → 화면 한 줄. 결과 파일 message 는 엔진이 쓴 투자자용 문구다.
+  // 1130-02 B4: 보유 중 종목·봉 단위 거절 코드는 message 보다 먼저 본다(엔진 message 가 종목 바꾸기를 말하지 않는다)
   function runResultText(res) {
     if (!res || res.status === "pending") return NO_RESPONSE_TEXT;
+    if (res.code === "holding_interval_change") return HOLDING_INTERVAL_TEXT;
     if (res.message) return String(res.message);
     return res.status === "done" ? "요청대로 처리했습니다." : "처리하지 못했습니다.";
   }
@@ -173,6 +177,7 @@
   // 요청 POST 실패 문구
   function controlPostText(status, body) {
     body = body || {};
+    if (status === 409 && BLOCK_CODES.indexOf(body.error) >= 0) return tickerBlockText(body);   // 1130-02 B2-1
     if (status === 409) return "앞 요청을 처리하는 중입니다. 잠시 뒤 다시 눌러 주세요.";
     if (status === 400 && body.error === "source_not_upbit") {
       return "바이낸스 데이터 결과는 참고용이라 적용할 수 없습니다. 업비트 데이터로 다시 시험해 저장해 주세요.";
@@ -201,12 +206,97 @@
     return once();
   }
 
-  // 업비트로 시험한 종목이 엔진 종목과 다를 때의 경고(같거나 비교 불가면 null). 저장은 엔진 종목 기준.
-  function symbolWarning(snap, engineTicker) {
-    if (snap.source !== "upbit" || !engineTicker) return null;
-    var sym = String(snap.params.symbol || "").trim().toUpperCase();
-    if (sym === engineTicker) return null;
-    return "시험한 종목(" + sym + ")이 엔진 종목(" + engineTicker + ")과 다릅니다 — 저장은 엔진 종목 기준입니다";
+  // ---- 1130-02: 저장으로 종목 바꾸기 (옛 종목 다름 경고 함수는 지웠다) ----
+  // 서버(v2/ticker_change.py)가 막는 세 까닭과 그 코드. 저장 POST·적용 POST(409)·미리 읽기(block)가 같은 코드를 쓴다.
+  var BLOCK_CODES = ["holding_ticker_change", "target_ticker_held", "wallet_cache_stale", "ticker_unknown"];
+  var CHANGE_POLL_MAX_MS = 240000;   // 종목이 바뀌는 적용은 재시작(30초 + 최대 180초)까지 기다린다 — 60초로는 모자란다
+  var RESTART_WAIT_TEXT = "엔진을 다시 켜는 중입니다 — 최대 약 4분 걸립니다. 그동안 새 매수는 없습니다…";
+  var CHANGE_TIMEOUT_TEXT = "결과는 잠시 뒤 감사 로그·알림에서 확인해 주세요";
+  var HOLDING_INTERVAL_TEXT = "보유 중에는 종목·봉 단위를 바꿀 수 없습니다 — 매도 뒤 다시 적용해 주세요";
+
+  function _qty(q) {
+    var n = Number(q);
+    return Number.isFinite(n) ? n.toLocaleString("ko-KR", { maximumFractionDigits: 8 }) : "";
+  }
+
+  // 막힌 까닭 한 문장(투자자용). b = {error, ticker(옛 종목), target(새 종목), qty}
+  function tickerBlockText(b) {
+    b = b || {};
+    var from = b.ticker || "엔진 종목", to = b.target || "새 종목";
+    if (b.error === "holding_ticker_change") {
+      var q = Number(b.qty);
+      if (!(q > 0)) {
+        return "지금 " + from + " 분할 매수 기록(회차·체결 대기)이 남아 있어 종목을 바꿀 수 없습니다. 매도가 끝난 뒤 다시 저장해 주세요";
+      }
+      return "지금 " + from + " " + _qty(q) + "개를 보유(주문 묶임 포함) 중이라 종목을 바꿀 수 없습니다. 매도가 끝난 뒤 다시 저장해 주세요" +
+        (q < 1 ? ". 남은 수량이 너무 적어 팔 수 없으면 운영자에게 문의해 주세요" : "");
+    }
+    if (b.error === "target_ticker_held") {
+      return to + " 을 이미 " + _qty(b.qty) + "개 갖고 계십니다. 봇이 넘겨받지 않도록 종목 바꾸기를 막았습니다";
+    }
+    if (b.error === "wallet_cache_stale") {
+      return "지갑 확인이 안 됩니다(엔진이 꺼져 있거나 동기화가 늦음). 엔진을 켠 뒤 다시 시도해 주세요";
+    }
+    return "종목 바꾸기를 확인하지 못했습니다. 잠시 뒤 다시 열어 주세요";
+  }
+
+  function _symbolOf(snap) {
+    return String(snap && snap.params && snap.params.symbol || "").trim().toUpperCase();
+  }
+
+  // 확인 창이 저장 전에 미리 읽는 주소(서버 저장과 같은 확인 함수)
+  function tickerCheckUrl(snap) {
+    return "/v2/api/params/ticker-check?source=" + encodeURIComponent(snap && snap.source || "") +
+      "&symbol=" + encodeURIComponent(_symbolOf(snap));
+  }
+
+  // 종목 갈래: "na"(범위 밖 — EMA·MACD·바이낸스·종목 모름: 엔진 종목으로 저장) · "same"(시험 종목 = 엔진 종목) ·
+  // "change"(다르고 확인 통과) · "blocked"(다르고 걸림 — 종목 바꾸는 두 단추를 막음). check = 서버 미리 읽기 응답(못 읽으면 null).
+  function tickerPlan(status, snap, check) {
+    var strat = status && status.strategy && status.strategy.value;
+    var engine = status && status.ticker;
+    var out = { kind: "na", from: engine || null, to: null, text: "" };
+    if (!snap || snap.source !== "upbit" || strat !== "PULLBACK" || !engine) return out;
+    var sym = _symbolOf(snap);
+    if (sym === engine) { out.kind = "same"; return out; }
+    out.to = sym;
+    if (check && (check.in_scope === false || check.target == null)) return out;     // 서버가 범위 밖이라 봄 → 엔진 종목 저장
+    if (!check) {   // 확인을 못 읽으면 종목 바꾸기는 닫는다(fail closed). 서버 POST 도 다시 확인한다
+      out.kind = "blocked";
+      out.text = tickerBlockText({});
+      return out;
+    }
+    if (check.ok === true && check.changes === true) { out.kind = "change"; return out; }
+    out.kind = "blocked";
+    out.text = tickerBlockText(check.block || {});
+    return out;
+  }
+
+  // 「봉 단위 3분 → 5분」 — 다르지 않거나 모르면 null (엔진 interval 은 "minute3" 모양)
+  function intervalChangeText(src, engineInterval) {
+    var iv = srcToInterval(src);
+    if (!iv || !engineInterval || iv === engineInterval) return null;
+    var m = /^minute(\d+)$/.exec(String(engineInterval));
+    return "봉 단위 " + (m ? m[1] + "분" : engineInterval) + " → " + SRC_LABEL[src];
+  }
+
+  // 「종목은 그대로, 숫자만 적용」 단추 글자와 보유 중 봉 단위 변경 때의 막힘 문구(엔진이 holding_interval_change 로 거절할 것)
+  function keepBtnText(engine) { return "종목은 그대로(" + engine + "), 숫자만 적용"; }
+  function keepBlockText(status, snap, holding) {
+    if (!holding) return "";
+    return intervalChangeText(snap && snap.params && snap.params.src, status && status.interval)
+      ? "보유 중에는 봉 단위를 바꿀 수 없어 이 단추도 쓸 수 없습니다. 매도 뒤 다시 저장해 주세요" : "";
+  }
+  function changeConfirmText(from, to) {
+    return from + " 에서 " + to + " 로 종목을 바꿉니다. 엔진을 다시 켜며 최대 약 4분 동안 새 매수가 없습니다. " +
+      "최근 3분 안에 앱으로 " + to + " 을 사셨다면 봇이 넘겨받을 수 있습니다. 진행할까요?";
+  }
+  function keepConfirmText(engine, tested) {
+    return engine + " 로 매매합니다. 시험한 " + tested + " 이 아닙니다. 진행할까요?";
+  }
+  function keepButtonDisabled(s) {
+    return !s.preloaded || !s.hasTicker || !!s.saving || !!s.running || !!s.ran || !!s.saved ||
+      s.plan === "disabled" || !!s.keepBlocked;
   }
 
   // 1105-09 (2-1): 구간 초과 TP 하한이 익절 TP 보다 크면 경고만(Ver2 도 막지 않음). 그 밖 null
@@ -280,10 +370,12 @@
   }
 
   // 저장 요청 본문: 비율 칸을 건드렸을 때만 investRatioPct(숫자 또는 null=지움)를 싣는다. 안 건드렸으면 기존 저장값이 남는다.
-  function bodyWithRatio(snap, ratioState) {
+  // 1130-02 B1: keep 이 true 이면 keepTicker:true(「종목은 그대로, 숫자만 적용」) — 서버가 시험한 종목 대신 엔진 종목으로 저장한다
+  function bodyWithRatio(snap, ratioState, keep) {
     var out = {};
     for (var k in snap) { if (Object.prototype.hasOwnProperty.call(snap, k)) out[k] = snap[k]; }
     if (ratioState && ratioState.dirty) out.investRatioPct = ratioState.value == null ? null : ratioState.value;
+    if (keep === true) out.keepTicker = true;
     return JSON.stringify(out);
   }
 
@@ -300,8 +392,11 @@
     if (status === 200 && body.ok) {
       return "저장했습니다 · " + (body.saved_at ? fmtTime(body.saved_at) : "시각 확인 불가") +
         " · 이력 번호 " + body.history_id +
-        " · " + (body.ticker || "종목 미상") + " · " + intervalText(body.interval);
+        " · " + (body.ticker || "종목 미상") + " · " + intervalText(body.interval) +
+        (body.ticker_changed === true
+          ? " — 엔진 종목은 아직 " + (body.engine_ticker || "그대로") + " 입니다(「이 설정으로 동작」을 눌러야 바뀝니다)" : "");
     }
+    if (status === 409 && BLOCK_CODES.indexOf(body.error) >= 0) return tickerBlockText(body);   // 1130-02 B2
     if (status === 400 && body.error === "invest_ratio_pct") return RATIO_RANGE_TEXT;
     if (status === 400 && body.field === "trailing") return "추적 손절 폭은 1~100 사이, 소수 첫째 자리까지 입력해 주세요";   // 1110-01
     if (status === 400) return "입력값 확인: " + (body.field || "요청 형식");
@@ -339,7 +434,7 @@
 
   // 「저장만 하기」 버튼 비활성 조건: 미리 읽기 전·종목 모름·저장 중·저장 성공 뒤(창을 닫을 때까지)
   function saveButtonDisabled(s) {
-    return !s.preloaded || !s.hasTicker || !!s.saving || !!s.saved;
+    return !s.preloaded || !s.hasTicker || !!s.saving || !!s.saved || !!s.blocked;
   }
 
   // 「마지막 저장」 줄: 저장 응답의 saved_at 이 있으면 그것, 없으면 current(다시 읽은 값)
@@ -366,7 +461,12 @@
     collectParams: collectParams, saveMessage: saveMessage, engineLabel: engineLabel,
     NUMBER_IDS: NUMBER_IDS, TEXT_IDS: TEXT_IDS, GUIDE_TEXT: GUIDE_TEXT,
     testedText: testedText, stateRows: stateRows, runBtnLabel: runBtnLabel, runNote: runNote,
-    symbolWarning: symbolWarning, floorWarning: floorWarning, preloadAll: preloadAll,
+    floorWarning: floorWarning, preloadAll: preloadAll,
+    tickerBlockText: tickerBlockText, tickerCheckUrl: tickerCheckUrl, tickerPlan: tickerPlan,
+    intervalChangeText: intervalChangeText, keepBtnText: keepBtnText, keepBlockText: keepBlockText,
+    changeConfirmText: changeConfirmText, keepConfirmText: keepConfirmText, keepButtonDisabled: keepButtonDisabled,
+    BLOCK_CODES: BLOCK_CODES, CHANGE_POLL_MAX_MS: CHANGE_POLL_MAX_MS, RESTART_WAIT_TEXT: RESTART_WAIT_TEXT,
+    CHANGE_TIMEOUT_TEXT: CHANGE_TIMEOUT_TEXT, HOLDING_INTERVAL_TEXT: HOLDING_INTERVAL_TEXT,
     runPlan: runPlan, runButtonDisabled: runButtonDisabled, runResultText: runResultText,
     controlPostText: controlPostText, pollResult: pollResult,
     RATIO_LABEL: RATIO_LABEL, RATIO_RANGE_TEXT: RATIO_RANGE_TEXT, ratioParse: ratioParse, ratioHint: ratioHint,
@@ -388,15 +488,23 @@
   var ratioInput = null, ratioHintBox = null, ratioPreviewBox = null, ratioErrBox = null;
   var ratioState = { dirty: false, value: null };
   var entryMode = "", lastKrw = null, lastNote = "";
+  // 1130-02: 종목 바꾸기 갈래(tickerPlan) · 「종목은 그대로, 숫자만 적용」 단추 · 그 단추가 막힐 때의 까닭
+  var tp = { kind: "na", from: null, to: null, text: "" };
+  var keepBtn = null, keepNoteBox = null, keepBlocked = "", engineTickerNow = null;
 
   function setMsg(text) { msgBox.textContent = text; }
 
   function refreshButton() {
+    var blocked = tp.kind === "blocked";
     doBtn.disabled = saveButtonDisabled({
-      preloaded: preloaded, hasTicker: hasTicker, saving: saving, saved: saved });
+      preloaded: preloaded, hasTicker: hasTicker, saving: saving, saved: saved, blocked: blocked });
     if (runBtn) {
       runBtn.disabled = runButtonDisabled({ preloaded: preloaded, hasTicker: hasTicker, saving: saving,
-        running: running, ran: ran, plan: plan });
+        running: running, ran: ran, plan: plan, blocked: blocked });
+    }
+    if (keepBtn) {
+      keepBtn.disabled = keepButtonDisabled({ preloaded: preloaded, hasTicker: hasTicker, saving: saving,
+        running: running, ran: ran, saved: saved, plan: plan, keepBlocked: keepBlocked });
     }
   }
 
@@ -508,7 +616,15 @@
     lastNote = note;
   }
 
-  function render(status, assets, current, basic) {
+  function addBig(text) {
+    var row = document.createElement("div");
+    row.className = "dlg-big";
+    row.style.margin = "8px 0";
+    row.textContent = text;
+    infoBox.appendChild(row);
+  }
+
+  function render(status, assets, current, basic, check) {
     entryMode = String(status.mode_entry || status.mode_engine || "").toUpperCase();
     lastKrw = assets && assets.krw != null ? Number(assets.krw) : null;
     if (ratioInput && !ratioState.dirty) {
@@ -523,15 +639,39 @@
       addSmall("경고", "입장 모드(" + (status.mode_entry || "?") + ")와 엔진 모드(" +
         (status.mode_engine || "?") + ")가 다릅니다.");
     }
-    if (status.ticker) {
-      addSmall("저장될 종목", status.ticker + " (엔진 현재 종목)");
-    }
+    // 1130-02 B3: 종목 세 갈래(같음 · 다르고 통과 · 다르고 걸림). 범위 밖(EMA·MACD·바이낸스)은 지금처럼 엔진 종목으로 저장한다
+    tp = tickerPlan(status, snapshot, check);
+    engineTickerNow = status.ticker || null;
     var snapSrc = snapshot.params.src;
+    var holdingNow = ((assets && assets.coin) || 0) + ((assets && assets.coin_locked) || 0) > 0;
+    keepBlocked = "";
+    var showKeep = tp.kind === "change" || tp.kind === "blocked";
+    if (tp.kind === "change") {
+      addBig("종목이 바뀝니다: " + tp.from + " → " + tp.to);
+      addSmall("안내", "「이 설정으로 동작」을 누르면 엔진을 다시 켜고(최대 약 4분, 그동안 매수 없음) 새 종목을 감시합니다");
+      addSmall("안내", "최근 3분 안에 앱으로 " + tp.to + " 을 사셨다면 봇이 넘겨받을 수 있습니다");
+      addSmall("저장될 종목", tp.to + " (시험한 종목 · 엔진 종목은 " + tp.from + ")");
+    } else if (tp.kind === "blocked") {
+      addBig("종목을 바꿀 수 없습니다: " + tp.from + " → " + tp.to);
+      addSmall("까닭", tp.text);
+      addSmall("저장될 종목", tp.from + " (엔진 현재 종목 — 「종목은 그대로, 숫자만 적용」만 쓸 수 있습니다)");
+    } else if (status.ticker) {
+      var diff = tp.kind === "na" && snapshot.source === "upbit" && _symbolOf(snapshot) !== status.ticker;
+      addSmall("저장될 종목", status.ticker + " (엔진 현재 종목" +
+        (diff ? " — 이 전략에서는 시험한 종목 " + _symbolOf(snapshot) + " 으로 바뀌지 않습니다" : "") + ")");
+    }
+    if (showKeep) {
+      var ict = intervalChangeText(snapSrc, status.interval);
+      if (ict) addSmall("봉 단위", ict);
+      keepBlocked = keepBlockText(status, snapshot, holdingNow);
+      keepBtn.textContent = keepBtnText(tp.from);
+      keepBtn.hidden = false;
+      keepNoteBox.textContent = keepBlocked;
+      keepNoteBox.hidden = !keepBlocked;
+    }
     addSmall("저장될 봉", srcText(snapSrc));
-    var warn = intervalWarning(snapSrc, status.interval);
+    var warn = showKeep ? null : intervalWarning(snapSrc, status.interval);
     if (warn) addSmall("경고", warn);
-    var sw = symbolWarning(snapshot, status.ticker);
-    if (sw) addSmall("경고", sw);
     var fw = floorWarning(snapshot.params);
     if (fw) addSmall("경고", fw);
     lastSavedSpan = addSmall("마지막 저장", lastSavedText(null, current));
@@ -562,11 +702,15 @@
     running = false;
     ran = false;
     lastSave = null;
+    tp = { kind: "na", from: null, to: null, text: "" };
+    keepBlocked = "";
+    keepBtn.hidden = true;
+    keepNoteBox.hidden = true;
     refreshButton();
-    preloadAll(getJson).then(function (r) {
+    preloadAll(getJson, tickerCheckUrl(snapshot)).then(function (r) {
       if (!gate.isCurrent(g)) return;   // 더 최근에 연 미리 읽기가 있으면 버린다
       preloaded = true;
-      render(r[0], r[1], r[2], r[3]);
+      render(r[0], r[1], r[2], r[3], r[4]);
     }).catch(function (err) {
       if (!gate.isCurrent(g)) return;
       infoBox.textContent = "";
@@ -595,9 +739,10 @@
   }
 
   // 저장 성공이면 응답 본문, 아니면 null 로 끝나는 Promise. 이미 저장했으면 그 응답.
-  function doSave() {
+  function doSave(keep) {
     if (saved && lastSave) return Promise.resolve(lastSave);
     if (saving || !preloaded || !hasTicker || saved || !snapshot) return Promise.resolve(null);
+    if (keep !== true && tp.kind === "blocked") return Promise.resolve(null);   // 1130-02: 종목 바꾸기가 막힌 저장은 보내지 않는다(서버도 막음)
     // 1109: 투자 비율 칸이 형식에 맞지 않으면 보내지 않는다(서버도 같은 규칙으로 400 을 돌려준다)
     var rp = ratioInput ? ratioParse(ratioInput.value) : { ok: true, value: null };
     if (!rp.ok) { setMsg(rp.text); return Promise.resolve(null); }
@@ -610,7 +755,7 @@
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json" },
-      body: bodyWithRatio(snapshot, { dirty: ratioState.dirty, value: rp.value }),
+      body: bodyWithRatio(snapshot, { dirty: ratioState.dirty, value: rp.value }, keep === true),
     }).then(function (r) {
       status = r.status;
       return r.json().catch(function () { return {}; });
@@ -635,7 +780,8 @@
   function wait(ms) { return new Promise(function (res) { setTimeout(res, ms); }); }
 
   // 엔진 제어 요청 1건 → 결과(못 받으면 null). POST 실패는 문구를 띄우고 null.
-  function sendControl(kind, payload) {
+  // opts(선택, 1130-02 B5): {maxMs, waitText, timeoutText} — 종목이 바뀌는 적용은 240초까지 기다리고 끝내 못 받아도 실패로 쓰지 않는다.
+  function sendControl(kind, payload, opts) {
     var status = 0;
     return fetch("/v2/api/control", {
       method: "POST",
@@ -647,9 +793,9 @@
       return r.json().catch(function () { return {}; });
     }).then(function (body) {
       if (status !== 202 || !body.id) { setMsg(controlPostText(status, body)); return null; }
-      setMsg("엔진에 요청했습니다 — 결과를 기다리는 중…");
-      return pollResult(getJson, wait, body.id).then(function (res) {
-        setMsg(runResultText(res));
+      setMsg(opts && opts.waitText ? opts.waitText : "엔진에 요청했습니다 — 결과를 기다리는 중…");
+      return pollResult(getJson, wait, body.id, null, opts && opts.maxMs).then(function (res) {
+        setMsg(!res && opts && opts.timeoutText ? opts.timeoutText : runResultText(res));
         return res ? { id: body.id, res: res } : null;
       });
     }).catch(function () { setMsg("요청을 보내지 못했습니다"); return null; });
@@ -666,16 +812,26 @@
   }
 
   function applyNow(save) {
-    return sendControl("apply_params", { saved_sha256: save.saved_sha256 }).then(function (sent) {
+    var changing = save && save.ticker_changed === true;   // 종목이 바뀌는 적용 = 엔진 재시작(30초 + 최대 180초)
+    var opts = changing ? { maxMs: CHANGE_POLL_MAX_MS, waitText: RESTART_WAIT_TEXT, timeoutText: CHANGE_TIMEOUT_TEXT } : null;
+    return sendControl("apply_params", { saved_sha256: save.saved_sha256 }, opts).then(function (sent) {
       markApplied(save, sent);
     });
   }
 
-  function doRun() {
+  // keep === true: 「종목은 그대로, 숫자만 적용」 — keepTicker 로 저장한 뒤 같은 적용 흐름(한 번 더 확인)
+  function doRun(keep) {
     if (running || ran || plan === "disabled" || !snapshot || snapshot.source !== "upbit") return;
+    if (keep !== true && tp.kind === "blocked") return;
+    if (keep === true) {
+      if (!(tp.kind === "change" || tp.kind === "blocked") || keepBlocked) return;
+      if (!window.confirm(keepConfirmText(tp.from, tp.to))) { setMsg("진행하지 않았습니다."); return; }
+    } else if (tp.kind === "change") {
+      if (!window.confirm(changeConfirmText(tp.from, tp.to))) { setMsg("진행하지 않았습니다."); return; }
+    }
     running = true;
     refreshButton();
-    doSave().then(function (save) {
+    doSave(keep === true).then(function (save) {
       if (!save || !save.saved_sha256) return null;
       if (plan === "switch") {
         if (!window.confirm(switchConfirmText(entryMode))) { setMsg("저장만 했습니다. 전환하지 않았습니다."); return null; }
@@ -712,13 +868,16 @@
     testedBox = document.getElementById("saveTested");
     runBtn = document.getElementById("saveRunBtn");
     runNoteBox = document.getElementById("saveRunNote");
+    keepBtn = document.getElementById("saveKeepBtn");
+    keepNoteBox = document.getElementById("saveKeepNote");
     if (!openBtn || !dialog || !infoBox || !msgBox || !doBtn || !closeBtn ||
-        !testedBox || !runBtn || !runNoteBox) return;
+        !testedBox || !runBtn || !runNoteBox || !keepBtn || !keepNoteBox) return;
     buildRatioField();
     openBtn.addEventListener("click", openDialog);
     closeBtn.addEventListener("click", closeDialog);
     doBtn.addEventListener("click", function () { doSave(); });
-    runBtn.addEventListener("click", doRun);
+    runBtn.addEventListener("click", function () { doRun(false); });
+    keepBtn.addEventListener("click", function () { doRun(true); });
   }
 
   if (document.readyState === "loading") {

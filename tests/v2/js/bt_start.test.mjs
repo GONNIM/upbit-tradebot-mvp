@@ -234,6 +234,29 @@ test("실행 중(busyCount>0)이면 채우지 않음", async () => {
   assert.equal(p.el("ma60p").value, DEFAULTS.ma60p.value);
 });
 
+test("1130-01 A4: 종목 칸 아래 「지금 엔진 종목」 줄 — 상태를 읽으면 보이고, 못 읽으면 비어 있음", async () => {
+  const p = page();
+  p.status.resolve(ok(STATUS));
+  p.saved.resolve(ok({ exists: false }));
+  await flush();
+  assert.equal(p.el("btEngineTicker").textContent, "지금 엔진 종목: KRW-ZRO · 1분봉");
+  assert.equal(p.el("btEngineTicker").hidden, false);
+  const q = page();
+  q.status.resolve({ ok: false, status: 500, json: async () => ({}) });
+  q.saved.resolve(ok({ exists: false }));
+  await flush();
+  assert.equal(q.el("btEngineTicker").textContent, "");
+});
+
+test("1130-02 B8: 마지막 저장 줄 — 저장한 종목이 시험한 종목과 다르면 따로 보임", async () => {
+  const p = page();
+  p.status.resolve(ok(STATUS));
+  p.saved.resolve(ok({ ...SAVED, saved_ticker: "KRW-ZRO", tested_ticker: "KRW-JTO" }));
+  await flush();
+  assert.equal(p.el("btLoaded").textContent,
+    "불러온 설정: 마지막 저장 26.11.24 05:08 · 저장한 종목: KRW-ZRO (시험한 종목 KRW-JTO 아님)");
+});
+
 test("순수 함수: startValues · loadedText", () => {
   const B = (() => {
     const c = { globalThis: null, document: undefined, window: undefined, console };

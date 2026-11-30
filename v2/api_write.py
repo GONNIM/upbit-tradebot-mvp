@@ -18,7 +18,7 @@ import re
 import sqlite3
 from datetime import datetime
 
-from v2 import auth, control, db, params_schema
+from v2 import auth, control, db, params_schema, ticker_change
 from v2.handlers import ApiHandler
 
 log = logging.getLogger(__name__)
@@ -81,13 +81,25 @@ class SaveHandler(ApiHandler):
                 return self.send_json({"error": "invalid_param", "field": "trailing"}, 400)
 
         # 3. 엔진 종목
-        ticker = self._engine_ticker(user)
-        if ticker is None:
+        engine_ticker = self._engine_ticker(user)
+        if engine_ticker is None:
             return self.send_json({"error": "engine_ticker_unknown"}, 409)
 
         # 4. 실매매 DB 가 없으면 이력 DB 를 만들 수 없다
         if not db.live_db_path(user).exists():
             return self.send_json({"error": "no_data"}, 404)
+
+        # 4-1. 1130-02 B1: 저장 종목. 지금 전략이 PULLBACK(active 파일·적용본)이고 시험 출처가 업비트면 시험한 종목으로 저장한다
+        #      (keepTicker=true 면 지금처럼 엔진 종목 — 「숫자만 지금 종목에」). 그 밖(EMA·MACD·바이낸스)은 지금처럼 엔진 종목.
+        keep_ticker = isinstance(req, dict) and req.get("keepTicker") is True
+        ticker = engine_ticker
+        if source == "upbit" and not keep_ticker and self._strategy_value(user) == "PULLBACK":
+            ticker = params["symbol"]       # validate_params 가 ^KRW-[A-Z]{1,15}$ 로 이미 검사함
+        # 4-2. 1130-02 B2: 종목이 바뀌는 저장이면 옛 종목·새 종목 보유와 지갑 사본을 확인한다(걸리면 파일·이력 무변경)
+        if ticker != engine_ticker:
+            block = ticker_change.check_change(user, self.current_user["mode"], engine_ticker, ticker)
+            if block is not None:
+                return self.send_json(block, 409)
 
         # 5·6. 파일 읽기(없으면 500, 만들지 않음)
         path = db.pullback_params_path(user)
@@ -138,8 +150,13 @@ class SaveHandler(ApiHandler):
         # 2차 T13: 「이 설정으로 동작」이 엔진에 넘길 저장본 해시(파일에 쓴 바이트 그대로)
         self.send_json({"ok": True, "history_id": history_id,
                         "saved_at": self._saved_at(user, history_id),
-                        "ticker": ticker, "interval": file_dict["interval"],
+                        "ticker": ticker, "engine_ticker": engine_ticker,
+                        "ticker_changed": ticker != engine_ticker, "interval": file_dict["interval"],
                         "saved_sha256": hashlib.sha256(new_text.encode("utf-8")).hexdigest()})
+
+    @staticmethod
+    def _strategy_value(user):
+        return db.active_strategy(user)[0]
 
     @staticmethod
     def _engine_ticker(user):
@@ -202,6 +219,34 @@ class CurrentHandler(ApiHandler):
                         "mtime": mtime, "broken": broken})
 
 
+class TickerCheckHandler(ApiHandler):
+    """GET /v2/api/params/ticker-check?symbol=KRW-PROM&source=upbit (1130-02 B3) — 저장 확인 창이 저장 전에 미리 읽는다.
+    저장 POST 가 쓰는 규칙과 같은 함수(SaveHandler 의 범위 판정 + ticker_change.check_change)를 쓴다. 읽기만 한다.
+    응답: in_scope(종목 바꾸기 범위: 지금 전략 PULLBACK + 업비트 출처) · engine_ticker · engine_interval · target(바뀔 종목, 범위 밖·형식 틀림이면 null)
+    · changes(target ≠ 엔진 종목) · ok(통과) · block(걸린 확인: {error, ticker, target, qty?, reason?} 아니면 null)."""
+
+    def get(self):
+        user = self.current_user["user_id"]
+        source = self.get_argument("source", "")
+        symbol = self.get_argument("symbol", "").strip().upper()
+        engine_ticker = SaveHandler._engine_ticker(user)
+        engine_interval = None
+        try:
+            iv = db.active_params(user, db.active_strategy(user)[0]).get("interval")
+            engine_interval = iv if isinstance(iv, str) else None
+        except ValueError:
+            engine_interval = None
+        in_scope = (source == "upbit" and engine_ticker is not None
+                    and SaveHandler._strategy_value(user) == "PULLBACK")
+        target = symbol if in_scope and _TICKER_RE.fullmatch(symbol) else None
+        changes = target is not None and target != engine_ticker
+        block = None
+        if changes:
+            block = ticker_change.check_change(user, self.current_user["mode"], engine_ticker, target)
+        self.send_json({"in_scope": in_scope, "engine_ticker": engine_ticker, "engine_interval": engine_interval,
+                        "target": target, "changes": changes, "ok": block is None, "block": block})
+
+
 def _read_json_dict(path):
     """파일 → dict. 없거나 깨졌거나 dict 가 아니면 None."""
     try:
@@ -253,14 +298,24 @@ class LastSavedHandler(ApiHandler):
         trailing = _trailing_or_off(saved)
         applied = _read_json_dict(db.applied_params_path(user))
         differs = None
+        saved_ticker = db.normalize_ticker((saved or {}).get("ticker"))
         if applied is not None:
             eng = params_schema.to_engine_file(params, applied.get("ticker"))
             differs = any(eng[k] != applied.get(k) for k in eng if k != "ticker")
             if _trailing_or_off(applied) != trailing:
                 differs = True
+            # 1130-02 B6: 업비트 출처는 저장본 파일의 종목과 적용본 종목도 비교한다(이력 symbol 이 아니라 파일 — keepTicker 저장은
+            # 이력이 PROM 이어도 저장본은 JTO). 바이낸스 출처는 종목 비교를 하지 않는다.
+            applied_ticker = db.normalize_ticker(applied.get("ticker"))
+            if source == "upbit" and saved_ticker and applied_ticker and saved_ticker != applied_ticker:
+                differs = True
+        # 1130-02 B8: 이력 symbol 과 저장본 종목이 다르면 화면이 따로 알린다(「PROM 으로 저장했다」 오해 막음)
+        tested = params.get("symbol") if source == "upbit" else None
         self.send_json({"exists": True, "saved_at": row.get("saved_at"), "saved_at_text": saved_at_text,
                         "source": source, "params": params, "trailing": trailing,
-                        "differs_from_applied": differs})
+                        "differs_from_applied": differs,
+                        "saved_ticker": saved_ticker if source == "upbit" else None,
+                        "tested_ticker": tested})
 
 
 class PauseHandler(ApiHandler):
@@ -309,6 +364,10 @@ class ControlHandler(ApiHandler):
                 return self.send_json({"error": "db_unavailable"}, 503)
             if source != "upbit":
                 return self.send_json({"error": "source_not_upbit"}, 400)
+            # 1130-02 B2-1: 「저장만 하기」 뒤 따로 적용하는 경우 — 저장본 종목 ≠ 적용본 종목이면 종목 바꾸기 확인을 한 번 더 한다
+            block = _ticker_change_block(u)
+            if block is not None:
+                return self.send_json(block, 409)
         keys = None
         if req.get("kind") == "ops_settings":
             # 2차 T14: 운용 설정 = 거래 시간 4키만(형식이 맞을 때만 요청). 엔진이 지금 적용본에 이 4키만 합친다.
@@ -340,6 +399,22 @@ class ControlHandler(ApiHandler):
             # 요청을 쓴 뒤에만(진행 중 요청으로 거절되면 저장본도 그대로). 실패해도 요청은 나갔다(응답에 표시).
             return self.send_json({"id": rid, "saved_synced": _sync_saved_ops_keys(u["user_id"], keys)}, 202)
         self.send_json({"id": rid}, 202)
+
+
+def _ticker_change_block(u):
+    """B2-1: 지금 전략이 PULLBACK 이고 저장본 종목 ≠ 적용본 종목이면 check_change 결과(걸리면 dict), 아니면 None."""
+    user = u["user_id"]
+    if db.active_strategy(user)[0] != "PULLBACK":
+        return None
+    saved = db.normalize_ticker((_read_json_dict(db.pullback_params_path(user)) or {}).get("ticker"))
+    applied = db.normalize_ticker((_read_json_dict(db.applied_params_path(user)) or {}).get("ticker"))
+    if not saved or not applied:
+        # 1130-02 (verifier 권고 2): 종목을 못 읽으면 같다고 보지 않고 막는다(fail closed)
+        return {"error": "ticker_unknown", "message": "종목을 확인할 수 없어 적용하지 않았습니다"}
+    if saved == applied:
+        return None
+    return ticker_change.check_change(user, u["mode"], applied, saved)
+
 
 
 def _sync_saved_ops_keys(user, keys) -> bool:
@@ -424,6 +499,7 @@ ROUTES = [
     (r"/v2/api/logout", LogoutHandler),
     (r"/v2/api/params/save", SaveHandler),
     (r"/v2/api/params/current", CurrentHandler),
+    (r"/v2/api/params/ticker-check", TickerCheckHandler),
     (r"/v2/api/params/last-saved", LastSavedHandler),
     (r"/v2/api/params/applied", AppliedHandler),
 ]

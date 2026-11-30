@@ -35,19 +35,37 @@ class TestSettingsSummary(unittest.TestCase):
         p = {"tp": 1.5, "sl": 5, "maxSplits": 1, "ma60MinSlope": 0.6, "ma60SlopeDrop": 0.2,
              "invest_ratio_pct_test": 100, "invest_ratio_pct_live": 10}
         self.assertEqual(control.settings_summary_text(p, "TEST"),
-                         "익절 1.50 / 추적 손절 끔 / 손절 5.00 / 분할 1 / 기울기 0.60 / 둔화 0.20 / 투자비율 100%")
+                         "종목 — / 익절 1.50 / 추적 손절 끔 / 손절 5.00 / 분할 1 / 기울기 0.60 / 둔화 0.20 / 투자비율 100%")
         self.assertTrue(control.settings_summary_text(p, "LIVE").endswith("투자비율 10%"))
         p.update(ts_on=True, ts_mode="fixed", ts_pct=30.0, sl=1.5)
         self.assertEqual(control.settings_summary_text(p, "TEST"),
-                         "익절 1.50 / 추적 손절 켬 · 고정폭 · 손절폭 30% / 손절 1.50 / 분할 1 / 기울기 0.60 / 둔화 0.20 / 투자비율 100%")
+                         "종목 — / 익절 1.50 / 추적 손절 켬 · 고정폭 · 손절폭 30% / 손절 1.50 / 분할 1 / 기울기 0.60 / 둔화 0.20 / 투자비율 100%")
         p["ts_mode"] = "ratio"
         self.assertIn("추적 손절 켬 · 비율 · 손절폭 30%", control.settings_summary_text(p, "TEST"))
+
+    def test_ticker_head_1130(self):
+        """1130-01 A1: 맨 앞 「종목 KRW-JTO · 3분」. 종목이 없거나 형식이 틀리면 「종목 —」, 봉 단위가 없으면 봉 단위만 생략."""
+        base = {"tp": 1.5, "sl": 5, "maxSplits": 1, "ma60MinSlope": 0.6, "ma60SlopeDrop": 0.2}
+        tail = " / 익절 1.50 / 추적 손절 끔 / 손절 5.00 / 분할 1 / 기울기 0.60 / 둔화 0.20 / 투자비율 —"
+        cases = [
+            (dict(base, ticker="KRW-JTO", interval="minute3"), "종목 KRW-JTO · 3분"),
+            (dict(base, ticker="KRW-JTO", interval="minute60"), "종목 KRW-JTO · 60분"),
+            (dict(base, ticker="JTO", interval="minute1"), "종목 KRW-JTO · 1분"),          # 파일에 KRW- 없이 적힌 종목
+            (dict(base, ticker="KRW-JTO"), "종목 KRW-JTO"),                                 # 봉 단위 없음 → 생략
+            (dict(base, ticker="KRW-JTO", interval="day"), "종목 KRW-JTO"),
+            (dict(base, interval="minute3"), "종목 — · 3분"),                               # 종목 없음
+            (dict(base, ticker="BTC-ETH", interval="minute3"), "종목 — · 3분"),            # 형식 틀림
+            (dict(base, ticker="KRW-jto!", interval="minute3"), "종목 — · 3분"),
+            (dict(base, ticker=5, interval="minute0"), "종목 —"),
+        ]
+        for p, head in cases:
+            self.assertEqual(control.settings_summary_text(p, "TEST"), head + tail, p)
 
     def test_effective_splits_and_missing(self):
         # 골든크로스만(maxSplits 0 + buyOnGoldenCross) = 실제 한도 1 · 투자비율 없음 = 「—」
         p = {"tp": 1, "sl": 2, "maxSplits": 0, "buyOnGoldenCross": True, "ma60MinSlope": 0, "ma60SlopeDrop": 0}
         self.assertEqual(control.settings_summary_text(p, "TEST"),
-                         "익절 1.00 / 추적 손절 끔 / 손절 2.00 / 분할 1 / 기울기 0.00 / 둔화 0.00 / 투자비율 —")
+                         "종목 — / 익절 1.00 / 추적 손절 끔 / 손절 2.00 / 분할 1 / 기울기 0.00 / 둔화 0.00 / 투자비율 —")
         self.assertIsNone(control.settings_summary_text({}, "TEST"))
         self.assertIsNone(control.settings_summary_text(None, "TEST"))
 
@@ -126,7 +144,7 @@ class TestParamsAfterValues(unittest.TestCase):
         self.assertEqual(out[2]["invest_ratio_pct_test"], 10)
         self.assertNotIn("ts_on", out[5])
         self.assertEqual(control.settings_summary_text(out[2], "TEST"),
-                         "익절 2.00 / 추적 손절 끔 / 손절 3.00 / 분할 1 / 기울기 0.50 / 둔화 0.10 / 투자비율 10%")
+                         "종목 — / 익절 2.00 / 추적 손절 끔 / 손절 3.00 / 분할 1 / 기울기 0.50 / 둔화 0.10 / 투자비율 10%")
 
 
 # ================================================================ L1 0.5% 단계 (순수 함수)
@@ -324,10 +342,20 @@ class TestFullbackApi(PbBase):
         self.params_row({"tp": [5, 6]}, at="2026-11-20T09:00:00+09:00")
         self.params_row({"tp": [6, 5]}, sha=sha, at="2026-11-20T10:00:00+09:00")
         t = self.audit_texts()
-        self.assertEqual(t[0], "설정 적용 · 익절 TP 6→5% · 다음 봉부터 — 적용 뒤: 익절 5.00 / 추적 손절 끔 / 손절 3.00 / "
+        self.assertEqual(t[0], "설정 적용 · 익절 TP 6→5% · 다음 봉부터 — 적용 뒤: 종목 KRW-ZRO · 1분 / 익절 5.00 / 추적 손절 끔 / 손절 3.00 / "
                                "분할 5 / 기울기 0.60 / 둔화 0.20 / 투자비율 100%")
-        self.assertIn("적용 뒤: 익절 6.00", t[1])
-        self.assertIn("적용 뒤: 익절 5.00", t[2])
+        self.assertIn("적용 뒤: 종목 KRW-ZRO · 1분 / 익절 6.00", t[1])
+        self.assertIn("적용 뒤: 종목 KRW-ZRO · 1분 / 익절 5.00", t[2])
+
+    def test_logs_past_row_shows_its_own_ticker_1130(self):
+        """1130-01 A1: 감사 로그 「설정 적용」 과거 행은 그때 종목(params_after_values 가 종목 diff 를 되돌린다)."""
+        p, sha = self.setup_pb()          # 적용본 종목 KRW-ZRO · 1분
+        self.params_row({"tp": [4, 5]}, at="2026-11-20T09:00:00+09:00")
+        self.params_row({"ticker": ["KRW-JTO", "KRW-ZRO"]}, sha=sha, apply="restart", at="2026-11-20T10:00:00+09:00")
+        t = self.audit_texts()
+        self.assertEqual(len(t), 2)
+        self.assertIn("적용 뒤: 종목 KRW-ZRO · 1분 / 익절 5.00", t[0])
+        self.assertIn("적용 뒤: 종목 KRW-JTO · 1분 / 익절 5.00", t[1])
 
     def test_logs_params_no_values_when_sha_differs(self):
         self.setup_pb()
@@ -362,7 +390,7 @@ class TestFullbackApi(PbBase):
     def test_ops_and_status_same_line(self):
         self.setup_pb(ma60MinSlope=0.6, ma60SlopeDrop=0.2, invest_ratio_pct_test=100, ts_on=True, ts_mode="fixed",
                       ts_pct=30.0)
-        want = "익절 5.00 / 추적 손절 켬 · 고정폭 · 손절폭 30% / 손절 3.00 / 분할 5 / 기울기 0.60 / 둔화 0.20 / 투자비율 100%"
+        want = "종목 KRW-ZRO · 1분 / 익절 5.00 / 추적 손절 켬 · 고정폭 · 손절폭 30% / 손절 3.00 / 분할 5 / 기울기 0.60 / 둔화 0.20 / 투자비율 100%"
         code, st = self.get_json("/v2/api/status")
         self.assertEqual(code, 200)
         self.assertEqual(st["pullback_settings"], want)
@@ -447,7 +475,7 @@ class TestLastSaved(WriteBase):
         from v2 import params_schema
         self.add_hist(VALID)
         eng = params_schema.to_engine_file(params_schema.validate_params(VALID, "binance"), "KRW-ZRO")
-        # 같음(종목은 비교하지 않음 · 투자비율만 다름도 같음)
+        # 같음(바이낸스 출처는 종목을 비교하지 않음 — 업비트 출처는 test_differs_upbit_compares_saved_ticker · 투자비율만 다름도 같음)
         self.write_applied(dict(eng, ticker="KRW-ABC", invest_ratio_pct_test=10))
         self.assertIs(self.get()[1]["differs_from_applied"], False)
         # 화면 값 하나 다름

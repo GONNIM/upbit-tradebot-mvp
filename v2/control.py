@@ -265,9 +265,24 @@ def ts_mode_word(v) -> str:
     return TS_MODE_WORDS.get(v, TS_MODE_WORDS["ratio"])
 
 
+_TICKER_HEAD_RE = re.compile(r"^KRW-[A-Z]{1,15}$")
+_MINUTE_HEAD_RE = re.compile(r"^minute(\d+)$")
+
+
+def _ticker_head(p: dict) -> str:
+    """1130-01 A1: 6값 줄 맨 앞 「종목 KRW-JTO · 3분」. 종목이 없거나 형식이 틀리면 「종목 —」, 봉 단위를 모르면 봉 단위만 생략."""
+    t = db.normalize_ticker(p.get("ticker"))
+    head = "종목 " + (t if t and _TICKER_HEAD_RE.fullmatch(t) else "—")
+    iv = p.get("interval")
+    m = _MINUTE_HEAD_RE.fullmatch(iv) if isinstance(iv, str) else None
+    if m and int(m.group(1)) > 0:
+        head += " · %d분" % int(m.group(1))
+    return head
+
+
 def settings_summary_text(p, mode: Optional[str]) -> Optional[str]:
     """1121-03 (㉣ ①): 새 전략 설정 6값 한 줄 — 운용 「지금 전략」 · 홈 「보유」 · 감사 로그 「설정 적용」 이 같은 함수 하나를 쓴다.
-    「익절 1.50 / 추적 손절 끔 / 손절 5.00 / 분할 1 / 기울기 0.60 / 둔화 0.20 / 투자비율 100%」.
+    「종목 KRW-JTO · 3분 / 익절 1.50 / 추적 손절 끔 / 손절 5.00 / 분할 1 / 기울기 0.60 / 둔화 0.20 / 투자비율 100%」(1130-01 A1: 맨 앞 종목).
     추적 손절 켬: 「추적 손절 켬 · 고정폭 · 손절폭 30%」(방식 낱말 = save.js trailingText). 분할 = 실제 한도(_eff_max_splits).
     투자비율 = 입장 모드 키(LIVE → invest_ratio_pct_live, 그 밖 → _test), 없으면 「—」. p 가 dict 가 아니거나 비면 None.
     값이 None 인 칸(옛 키 행의 기울기·둔화 등)은 「—」."""
@@ -287,6 +302,7 @@ def settings_summary_text(p, mode: Optional[str]) -> Optional[str]:
     eff = _eff_max_splits(p)
     ratio = _num_or_none(p.get("invest_ratio_pct_live" if mode == "LIVE" else "invest_ratio_pct_test"))
     return " / ".join([
+        _ticker_head(p),
         "익절 " + f2(p.get("tp")), ts, "손절 " + f2(p.get("sl")),
         "분할 " + ("—" if eff is None else str(eff)),
         "기울기 " + f2(p.get("ma60MinSlope")), "둔화 " + f2(p.get("ma60SlopeDrop")),

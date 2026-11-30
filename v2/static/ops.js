@@ -9,6 +9,8 @@
   var POLL_STEP_MS = 2000;
   var POLL_MAX_MS = 60000;
   var NO_RESPONSE_TEXT = "엔진이 응답하지 않습니다 — 잠시 뒤 결과를 다시 확인해 주세요";
+  // 1130-02 B4: 엔진이 보유 중 종목·봉 단위 변경을 거절했을 때(save.js 와 같은 글)
+  var HOLDING_INTERVAL_TEXT = "보유 중에는 종목·봉 단위를 바꿀 수 없습니다 — 매도 뒤 다시 적용해 주세요";
 
   // 단추 글자(화면 순서와 같음 — alpine_wiring 시험이 순서를 본다)
   var LABELS = {
@@ -115,8 +117,25 @@
   }
 
   // 강제 매수 확인 문구(금액 표시): PULLBACK = 회당 금액, EMA·MACD = 원화 잔고 × 주문 비율. 금액은 엔진이 다시 정한다.
+  // 1130-01 A3: 강제 매수·매도 확인 문구 맨 앞에 종목(어느 종목을 사고파는지 보이게). 종목을 모르면 「종목 확인 불가 · 」.
+  function _tickerPrefix(ticker) {
+    var t = String(ticker == null ? "" : ticker).trim();
+    return t ? t + " " : "종목 확인 불가 · ";
+  }
+
   function forceBuyConfirmText(ctx) {
     ctx = ctx || {};
+    return _tickerPrefix(ctx.ticker) + _forceBuyBody(ctx);
+  }
+
+  // 강제 매도 확인 문구: 「KRW-JTO 강제 매도: 지금 보유분을 시장가로 모두 팔까요?」
+  function forceSellConfirmText(ctx) {
+    ctx = ctx || {};
+    var t = String(ctx.ticker == null ? "" : ctx.ticker).trim();
+    return (t ? t + " 강제 매도: " : "종목 확인 불가 · ") + CONFIRM.forceSell;
+  }
+
+  function _forceBuyBody(ctx) {
     var st = _upper(ctx.strategy);
     var tail = ". 시장가로 삽니다. 실제 금액은 주문 때 엔진이 다시 계산합니다. 진행할까요?";
     if (st === "PULLBACK") {
@@ -139,6 +158,7 @@
   // 엔진 결과(GET /v2/api/control/result) → 화면 한 줄. 결과 파일 message 는 엔진이 쓴 투자자용 문구다.
   function resultText(res) {
     if (!res || res.status === "pending") return NO_RESPONSE_TEXT;
+    if (res.code === "holding_interval_change") return HOLDING_INTERVAL_TEXT;   // 1130-02 B4: message 보다 먼저
     if (res.message) return String(res.message);
     if (res.code && CODE_TEXT[res.code]) return CODE_TEXT[res.code];
     if (res.status === "expired") return CODE_TEXT.expired;
@@ -215,8 +235,9 @@
 
   globalThis.__v2ops = {
     LABELS: LABELS, CONFIRM: CONFIRM, CODE_TEXT: CODE_TEXT, NO_RESPONSE_TEXT: NO_RESPONSE_TEXT,
+    HOLDING_INTERVAL_TEXT: HOLDING_INTERVAL_TEXT,
     POLL_STEP_MS: POLL_STEP_MS, POLL_MAX_MS: POLL_MAX_MS,
-    buttonStates: buttonStates, revertConfirmText: revertConfirmText, switchConfirmText: switchConfirmText, forceBuyConfirmText: forceBuyConfirmText,
+    buttonStates: buttonStates, revertConfirmText: revertConfirmText, switchConfirmText: switchConfirmText, forceBuyConfirmText: forceBuyConfirmText, forceSellConfirmText: forceSellConfirmText,
     resultText: resultText, postErrorText: postErrorText, pollResult: pollResult, opsPayload: opsPayload,
     opsForm: opsForm, reservationText: reservationText, liveNote: liveNote, LIVE_NOTE: LIVE_NOTE,
   };

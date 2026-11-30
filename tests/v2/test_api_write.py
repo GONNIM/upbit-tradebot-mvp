@@ -469,7 +469,8 @@ class TestSave(WriteBase):
         self.assertEqual(json.loads(rows[0]["params_json"])["symbol"], "KRW-JTO")
         data = json.loads(self.pb.read_text(encoding="utf-8"))
         self.assertNotIn("symbol", data)
-        self.assertEqual(data["ticker"], "KRW-ZRO")   # 저장은 엔진 종목 기준
+        # 1130-02: 지금 전략이 EMA(범위 밖)라 시험 종목이 달라도 저장은 엔진 종목 기준. PULLBACK 은 test_ticker_change_1130.TestScope
+        self.assertEqual(data["ticker"], "KRW-ZRO")
 
     def test_symbol_rule_depends_on_source(self):
         before = self.snap()
@@ -685,7 +686,8 @@ class TestSchema(unittest.TestCase):
                     if node.module == "v2":
                         for a in node.names:
                             # 2차 T11: control(엔진 제어 요청 파일 쓰기 — 표준 라이브러리 + v2.db 만) 허용
-                            self.assertIn(a.name, {"db", "params_schema", "auth", "control"}, name)
+                            # 1130-02: ticker_change(종목 바꾸기 확인 — v2.db·v2.status 만 읽는 순수 읽기 모듈) 허용
+                            self.assertIn(a.name, {"db", "params_schema", "auth", "control", "ticker_change"}, name)
                 for mod in mods:
                     top = mod.split(".")[0]
                     self.assertTrue(top in std or mod in allowed_v2, (name, mod))

@@ -450,6 +450,10 @@
       if (st) {
         if (st.ticker && UPBIT_MARKET_RE.test(String(st.ticker))) engineTicker = String(st.ticker);
       }
+      // 1130-01 A4: 종목 칸 아래 작은 줄 「지금 엔진 종목: KRW-JTO · 3분봉」(엔진 상태를 못 읽었거나 종목을 모르면 숨김)
+      var et = byId("btEngineTicker");
+      var etText = engineTickerText(st);
+      if (et && et !== dummy && etText) { et.textContent = etText; et.hidden = false; }
       var saved = startValues(ls);
       if (saved && (touched || busyCount > 0)) {
         byId("btLoaded").textContent = MSG_LOAD_SKIP;
@@ -493,13 +497,25 @@
   // 화면 위 한 줄: 「불러온 설정: 마지막 저장 25.11.24 05:08」 + 다르면 「(지금 운용 값과 다름 — 저장만 하고 적용하지 않음)」
   function loadedText(ls) {
     return "불러온 설정: 마지막 저장 " + (ls.saved_at_text || "—") +
-      (ls.differs_from_applied === true ? " (지금 운용 값과 다름 — 저장만 하고 적용하지 않음)" : "");
+      (ls.differs_from_applied === true ? " (지금 운용 값과 다름 — 저장만 하고 적용하지 않음)" : "") +
+      savedTickerNote(ls);
+  }
+  // 1130-02 B8 (Fable 권고 1: 전략과 상관없이 맞는 말): 저장본 종목이 시험한 종목과 다르면(숫자만 적용 저장 · EMA·MACD 저장) 「PROM 으로 저장했다」 오해를 막으려고 따로 알린다
+  function savedTickerNote(ls) {
+    if (!ls || !ls.saved_ticker || !ls.tested_ticker || ls.saved_ticker === ls.tested_ticker) return "";
+    return " · 저장한 종목: " + ls.saved_ticker + " (시험한 종목 " + ls.tested_ticker + " 아님)";
+  }
+  // 1130-01 A4: 「지금 엔진 종목: KRW-JTO · 3분봉」. 종목을 모르면 null. 봉 단위는 minuteN 모양일 때만 붙인다
+  function engineTickerText(st) {
+    if (!st || !st.ticker || !UPBIT_MARKET_RE.test(String(st.ticker))) return null;
+    var m = /^minute(\d+)$/.exec(String(st.interval || ""));
+    return "지금 엔진 종목: " + st.ticker + (m ? " · " + m[1] + "분봉" : "");
   }
 
   var api = {
     upbitCallCount: upbitCallCount, fetchUpbitKlines: fetchUpbitKlines, briefSummary: briefSummary,
     sweepBrief: sweepBrief, briefHtml: briefHtml, sweepHtml: sweepHtml, srcFromInterval: srcFromInterval,
-    startValues: startValues, loadedText: loadedText,
+    startValues: startValues, loadedText: loadedText, engineTickerText: engineTickerText, savedTickerNote: savedTickerNote,
     install: install, foldSweepNotes: foldSweepNotes,
   };
   globalThis.__v2bt = api;

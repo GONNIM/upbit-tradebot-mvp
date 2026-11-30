@@ -173,7 +173,9 @@ function homeView(status, assets, basic, nowMs, ctl) {
       sl: { label: "손절 가격" + (slL !== null ? slL : pctText(Number(a.sl_price))), price: won(Number(a.sl_price)) },
     };
   }
-  return { badges, total, krwCoin, pnl, locked, recorded, holding };
+  // 1130-01 A2: 보유가 없으면 「보유 없음 · 다음 매수 종목 KRW-JTO」(종목을 모르면 「보유 없음」만)
+  const emptyText = st.ticker ? "보유 없음 · 다음 매수 종목 " + st.ticker : "보유 없음";
+  return { badges, total, krwCoin, pnl, locked, recorded, holding, emptyText };
 }
 
 // 2차 T16: 새 전략 최신 신호 문장(그림 2-가). 우선순위: 매도 발동 > 예약 > 어긋남 > 회차 다 참 > 눌림(armed)
@@ -425,7 +427,7 @@ document.addEventListener("alpine:init", () => {
         opsLoaded: !!this.ops, reservation: o.reservation || null, reservationError: o.reservation_error === true,
         savedOk: !!(o.saved && o.saved.ok), engineRunning: this.basic ? this.basic.engine_running : undefined,
         holding: coin > 0 || cl > 0, round: o.round || null, perBuy: o.per_buy, orderRatio: o.order_ratio,
-        krw: a.krw, busy: this.opsBusy || !!o.pending,
+        krw: a.krw, busy: this.opsBusy || !!o.pending, ticker: st.ticker || null,   // 1130-01 A3: 강제 매매 확인 문구 맨 앞 종목
         // 입장 모드(1109: LIVE 도 전환·복귀·운용 설정 저장이 열림 — 안내 한 줄만 다름)
         mode: String(o.mode || st.mode_entry || "").toUpperCase(),
       };
@@ -504,7 +506,7 @@ document.addEventListener("alpine:init", () => {
         if (ask(O.forceBuyConfirmText(this.opsCtx))) return this.opsSend("force_buy", {});
         return;
       }
-      if (name === "forceSell") { if (ask(O.CONFIRM.forceSell)) return this.opsSend("force_sell", {}); return; }
+      if (name === "forceSell") { if (ask(O.forceSellConfirmText(this.opsCtx))) return this.opsSend("force_sell", {}); return; }
       if (name === "opsSave") {
         // 1029-09: 「시간 밖에도 익절」도 입력 칸 값을 보낸다(형식이 틀리면 null)
         const payload = O.opsPayload(this.opsForm);

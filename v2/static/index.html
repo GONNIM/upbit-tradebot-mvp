@@ -69,7 +69,7 @@
           <div class="kv"><span x-text="home.holding.sl.label"></span><span class="dn" x-text="home.holding.sl.price"></span></div>
         </div>
       </template>
-      <p class="empty" x-show="!home.holding">보유 없음</p>
+      <p class="empty" x-show="!home.holding" x-text="home.emptyText"></p>
       <template x-if="homeSettings">
         <div data-home-settings>
           <div class="kv"><span>지금 설정</span></div>

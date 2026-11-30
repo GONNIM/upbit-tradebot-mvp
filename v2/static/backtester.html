@@ -47,6 +47,10 @@ button{cursor:pointer;width:auto}
 .dlg-b.dlg-blue{background:#2563eb;border-color:#2563eb;color:#fff}
 .dlg-b:disabled{opacity:.55;cursor:default}
 .dlg-b.dlg-cancel{border:0;color:#6b7280}
+.dlg-keep{display:block;margin:10px 0 2px;padding:4px 0;font-size:12px;border:0;background:none;color:#6b7280;text-decoration:underline;text-align:left;cursor:pointer}
+.dlg-keep:disabled{opacity:.55;cursor:default}
+.dlg-keep[hidden]{display:none}
+.dlg-big{font-size:18px;font-weight:bold;word-break:break-word}
 #saveInfo .kv{padding:3px 0}
 #saveInfo .sm{margin-top:6px;font-size:12px;color:#57606a;word-break:break-word}
 #status{white-space:pre-wrap;background:#111;color:#ddd;padding:8px 10px;border-radius:8px;min-height:36px;font-size:13px}
@@ -110,6 +114,7 @@ body.chart-fs{overflow:hidden}
 
 <div class="bt-grid">
 <label>종목<input id="symbol" value="JTOUSDT"></label>
+<div id="btEngineTicker" class="small bt-wide" hidden></div>
 <label class="bt-wide">봉 단위 · 기간
 <span class="bt-sub"><span>봉 단위(몇 분 봉)</span><span>기간(최근 며칠, 일)</span></span>
 <span class="bt-pair">
@@ -302,6 +307,8 @@ body.chart-fs{overflow:hidden}
 <button type="button" id="saveDoBtn" class="dlg-b dlg-blue" disabled>저장만 하기</button>
 <button type="button" id="saveRunBtn" class="dlg-b" disabled>이 설정으로 동작</button>
 <div id="saveRunNote" class="small"></div>
+<button type="button" id="saveKeepBtn" class="dlg-keep" hidden disabled></button>
+<div id="saveKeepNote" class="small" hidden></div>
 <button type="button" id="saveCloseBtn" class="dlg-b dlg-cancel">닫기</button>
 </div>
 </div>

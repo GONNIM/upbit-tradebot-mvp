@@ -224,10 +224,9 @@ test("창 문구: 시험한 데이터 줄·지금 상태 4행·안내", () => {
   assert.match(S.runNote("upbit"), /전환 확인으로 넘어가고 새 전략이면 바로 적용합니다\./);
   assert.doesNotMatch(S.runNote("upbit"), /2차 공개/);
   assert.match(S.runNote("binance"), /바이낸스 데이터 결과는 참고용입니다\. 실제 매매에 쓰시려면 업비트 데이터로 다시 시험해 주십시오\./);
-  assert.equal(S.symbolWarning({ source: "upbit", params: { symbol: "KRW-BTC" } }, "KRW-JTO") !== null, true);
-  assert.equal(S.symbolWarning({ source: "upbit", params: { symbol: "KRW-JTO" } }, "KRW-JTO"), null);
-  assert.equal(S.symbolWarning({ source: "binance", params: { symbol: "JTOUSDT" } }, "KRW-JTO"), null);
-  assert.equal(S.symbolWarning({ source: "upbit", params: { symbol: "KRW-JTO" } }, null), null);
+  // 1130-02: 옛 symbolWarning(「저장은 엔진 종목 기준입니다」)은 지웠다 — 종목 판정은 tickerPlan(ticker_change_1130.test.mjs)
+  assert.equal(S.symbolWarning, undefined);
+  assert.doesNotMatch(fs.readFileSync(SAVE_JS, "utf8"), /저장은 엔진 종목 기준입니다/);
 });
 
 test("backtester.html: 확인 창 제목·단추(저장만 하기 / 이 설정으로 동작 비활성 / 닫기 — 1121-03 B5)", () => {
@@ -250,7 +249,7 @@ test("preloadAll: basic 실패만 null 로 받고 나머지는 그대로, 다른
   const get = (fail) => (url) => (url === fail || !(url in ok) && url !== "/v2/api/basic")
     ? Promise.reject(new Error("x")) : Promise.resolve(url === "/v2/api/basic" ? { engine_running: true } : ok[url]);
   const r = await S.preloadAll(get("/v2/api/basic"));
-  assert.deepEqual(JSON.parse(JSON.stringify(r)), [{ a: 1 }, { b: 2 }, { c: 3 }, null]);
+  assert.deepEqual(JSON.parse(JSON.stringify(r)), [{ a: 1 }, { b: 2 }, { c: 3 }, null, null]);   // 다섯째 = 종목 확인(주소 없으면 null)
   const r2 = await S.preloadAll(get(null));
   assert.equal(r2[3].engine_running, true);
   await assert.rejects(S.preloadAll(get("/v2/api/status")));
@@ -281,7 +280,7 @@ test("T13 업비트 + PULLBACK → 적용 요청(apply_params, 저장본 해시)
   assert.equal(S.runPlan(ST("PULLBACK"), { engine_running: true }, "upbit"), "apply");
   assert.equal(S.runPlan(ST("PULLBACK"), null, "upbit"), "apply");    // 엔진 확인 불가 → 엔진이 답함
   const src = fs.readFileSync(SAVE_JS, "utf8");
-  assert.match(src, /sendControl\("apply_params", \{ saved_sha256: save\.saved_sha256 \}\)/);
+  assert.match(src, /sendControl\("apply_params", \{ saved_sha256: save\.saved_sha256 \}, opts\)/);
   assert.match(src, /\/v2\/api\/params\/applied/);
 });
 
