@@ -56,7 +56,13 @@ EMA_BASELINE_COMMIT = "f4aac1f"     # 2차 T9 커밋 (push 됨) — 2026-10-28 T
 #    뺀 나머지가 EMA_BASELINE 과 같음. 비교 대상 9개 중 나머지 8개(core/strategy_engine.py · core/strategy_incremental.py ·
 #    engine/params.py · engine/live_loop.py · engine/boot_resume.py · services/trading_control.py ·
 #    engine/engine_manager.py · services/db.py)는 c0559e3 이후 바뀌지 않음 — `git diff --stat c0559e3 eaa417f -- <8개>` 빈 출력).
-FIXED_FILES_COMMIT = "eaa417f"
+#    eaa417f → c585681 (1204-01 늦은 확정 감사 시각 — engine/order_reconciler.py `_finalize_order` 안에서만:
+#    실제 체결 시각이 확정 처리 시각보다 120초 넘게 이르면 감사 timestamp = executed_at, 아니면 지금처럼 now.
+#    매매 판정·주문 무변경. `_finalize_order` 는 이미 T11 AST 비교 제외 목록. 주의: 선례와 달리 eaa417f 뒤
+#    core/strategy_engine.py(+455)·engine/engine_manager.py·engine/live_loop.py 도 바뀌어 있어(그 사이 작업들 —
+#    EMA 경로는 AST 비교로 통과) 이 세 파일의 바이트 기준도 함께 c585681 로 옮겨 감.
+#    `git diff --stat eaa417f c585681 -- <9개>` = 위 3개 + order_reconciler.py).
+FIXED_FILES_COMMIT = "c585681"
 # 4) OLD_UI_BASE_COMMIT — 「구버전 화면(EMA 사용자) 무변경」 대조 기준 = 2차 T14 커밋(push 됨, T15 직전).
 #    쓰는 시험: T15 test_r_2026_10_29_p4_t15_old_ui (dashboard·set_config·조건 화면 AppTest 비교, 고정 파일 8개 —
 #    그중 engine/engine_manager.py 는 1101-05 부터 FIXED_FILES_COMMIT 과 비교).
