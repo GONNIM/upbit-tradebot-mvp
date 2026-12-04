@@ -7,7 +7,7 @@ from pyupbit import request_api
 print("pyupbit", getattr(pyupbit, "__version__", "?"))
 from config import ACCESS, SECRET  # 엔진과 같은 출처
 u = pyupbit.Upbit(ACCESS, SECRET)
-uuid = "9b288608-2014-4b00-b33f-f7c2fa7fab89"
+uuid = "9b288608-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
 data = {"uuid": uuid}
 headers = u._request_headers(data)
 import requests

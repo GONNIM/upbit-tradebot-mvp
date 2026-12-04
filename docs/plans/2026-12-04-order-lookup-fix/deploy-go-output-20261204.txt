@@ -1,0 +1,40 @@
+** WARNING: connection is not using a post-quantum key exchange algorithm.
+** This session may be vulnerable to "store now, decrypt later" attacks.
+** The server may need to be upgraded. See https://openssh.com/pq.html
+[2026-12-04 14:10:27] STAGE=go HOLD=no
+[2026-12-04 14:10:27] OK HEAD=16ee17bcb69c99207bc745dd8f4969b023b32810
+[2026-12-04 14:10:27] 엔진 active 기동 Wed 2026-11-25 14:37:47 KST · NRestarts 0 · v2 active 기동 Mon 2026-11-30 15:33:47 KST
+비밀 파일 -rw------- root .env
+비밀 파일 -rw------- root .streamlit/secrets.toml
+REQUESTED|685|BUY|9b288608-…(가림)|2026-12-01T09:24:11.137681+09:00
+REQUESTED|686|SELL|d476c143-…(가림)|2026-12-01T12:24:11.554657+09:00
+REQUESTED|687|BUY|693f9569-…(가림)|2026-12-04T00:21:10.961087+09:00
+REQUESTED|688|SELL|84b19492-…(가림)|2026-12-04T02:12:11.597305+09:00
+[2026-12-04 14:11:10] 보유 확인: 종목 KRW-JTO · pullback(회차 수량 대기)=0 0.0 0 · 지갑(보유 묶임)=0.0 0.0 · 지갑 사본 나이 26초 · 새 미체결 0 · 마지막 눌림목 줄 Dec 04 02:12:12 청산=1
+[2026-12-04 14:11:12] OK origin/main=0d0b1de810f889d03b801f35bd795e250a4b761e
+[2026-12-04 14:11:12] OK 새 HEAD=0d0b1de810f889d03b801f35bd795e250a4b761e
+[2026-12-04 14:11:15] OK 버전 v1.2026.12.04.1311 · 새 모듈 import 됨
+[2026-12-04 14:13:05] 빠른 확인: pullback=0 0.0 0 · 지갑=0.0 0.0 · 새 미체결 0 · 최근 10분 주문 접수 0
+[2026-12-04 14:13:05] OK 창 안(14:13:05) — 바로 재시작
+[2026-12-04 14:13:11] OK tradebot active · 기동 Fri 2026-12-04 14:13:06 KST · PID 337343 · NRestarts 0 · 재시작 시각 2026-12-04 14:13:05
+[2026-12-04 14:13:16] OK BOOT-RESUME success
+Dec 04 14:13:09 orionhunter7.cafe24.com python[337343]: 2026-12-04 14:13:09 INFO services.investor_copy | [NOTIFY-COPY] off reason=파일
+Dec 04 14:13:11 orionhunter7.cafe24.com python[337343]: 2026-12-04 14:13:11 INFO engine.order_reconciler | [OR] recovered pending: 4
+Dec 04 14:13:12 orionhunter7.cafe24.com python[337343]: 2026-12-04 14:13:12 INFO engine.boot_resume | [BOOT-RESUME] success user=mcmax33 mode=LIVE elapsed=6.3s capital≈1,111,330
+[2026-12-04 14:13:26] [OR] final 옛 주문 4/4 (최대 180초 기다림)
+Dec 04 14:13:17 orionhunter7.cafe24.com python[337343]: 2026-12-04 14:13:17 INFO engine.live_loop | [PULLBACK-RESTORE] 결과 | restored=False reason=flat replayed=0
+[2026-12-04 14:13:26] audit_trades inserted 옛 주문 4/4
+[2026-12-04 14:13:26] 재시작 뒤 [NOTIFY] sent 전체 1 줄(아래 목록을 읽어 옛 주문 관련인지 사람이 판단 · 기대: 기동 알림 말고 체결 알림 0)
+Dec 04 14:13:13 orionhunter7.cafe24.com python[337343]: 2026-12-04 14:13:13 INFO services.notifier | [NOTIFY] sent | kind=INFO dedupe=boot_resume:mcmax33:success
+[2026-12-04 14:13:26] [UPBIT-QUERY] 0 · empty info 0 · JSONDecodeError 0 · ERROR/CRITICAL/Traceback 0 · 429 0
+orders|685|BUY|CANCELED|3333.39556962|2026-12-01T09:24:11+09:00
+orders|686|SELL|FILLED|3333.39556962|2026-12-01T12:24:11+09:00
+orders|687|BUY|CANCELED|3518.63696369|2026-12-04T00:21:10+09:00
+orders|688|SELL|FILLED|3518.63696369|2026-12-04T02:12:11+09:00
+audit|1566|2026-12-04T02:12:11+09:00|KRW-JTO|SELL|SL|293.0|
+audit|1567|2026-12-04T00:21:10+09:00|KRW-JTO|BUY|GOLDEN|303.0|
+audit|1568|2026-12-01T12:24:11+09:00|KRW-JTO|SELL|TRAILING_STOP|324.0|
+audit|1569|2026-12-01T09:24:11+09:00|KRW-JTO|BUY|PULLBACK|316.0|
+[2026-12-04 14:13:26] 3점: 서버 HEAD 0d0b1de810f889d03b801f35bd795e250a4b761e · 버전 v1.2026.12.04.1311 · tradebot 기동 Fri 2026-12-04 14:13:06 KST NRestarts 0 · tradebot-v2 기동 Mon 2026-11-30 15:33:47 KST(그대로)
+[2026-12-04 14:13:26] OK 끄는 파일 지움 — 투자자 사본 다시 켜짐
+[2026-12-04 14:13:26] DONE go — 1시간 관찰은 따로(읽기 전용)

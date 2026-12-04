@@ -1,0 +1,30 @@
+now 2026-12-04 15:13:45
+MainPID=337343
+NRestarts=0
+ExecMainStartTimestamp=Fri 2026-12-04 14:13:06 KST
+ActiveState=active
+UPBIT-QUERY 0
+empty_info 0
+JSONDecodeError 0
+ERROR 0
+429 0
+주문접수 0
+Dec 04 14:59:35 orionhunter7.cafe24.com python[337343]: 2026-12-04 14:59:35 INFO engine.order_reconciler | [OR] periodic sync completed: 1 user(s), interval=60s (HTS 매수 감지 포함)
+Dec 04 15:00:35 orionhunter7.cafe24.com python[337343]: 2026-12-04 15:00:35 INFO engine.order_reconciler | [OR] periodic sync completed: 1 user(s), interval=60s (HTS 매수 감지 포함)
+Dec 04 15:01:36 orionhunter7.cafe24.com python[337343]: 2026-12-04 15:01:36 INFO engine.order_reconciler | [OR] periodic sync completed: 1 user(s), interval=60s (HTS 매수 감지 포함)
+Dec 04 15:02:36 orionhunter7.cafe24.com python[337343]: 2026-12-04 15:02:36 INFO engine.order_reconciler | [OR] periodic sync completed: 1 user(s), interval=60s (HTS 매수 감지 포함)
+Dec 04 15:03:37 orionhunter7.cafe24.com python[337343]: 2026-12-04 15:03:37 INFO engine.order_reconciler | [OR] periodic sync completed: 1 user(s), interval=60s (HTS 매수 감지 포함)
+Dec 04 15:04:37 orionhunter7.cafe24.com python[337343]: 2026-12-04 15:04:37 INFO engine.order_reconciler | [OR] periodic sync completed: 1 user(s), interval=60s (HTS 매수 감지 포함)
+Dec 04 15:05:37 orionhunter7.cafe24.com python[337343]: 2026-12-04 15:05:37 INFO engine.order_reconciler | [OR] periodic sync completed: 1 user(s), interval=60s (HTS 매수 감지 포함)
+Dec 04 15:06:38 orionhunter7.cafe24.com python[337343]: 2026-12-04 15:06:38 INFO engine.order_reconciler | [OR] periodic sync completed: 1 user(s), interval=60s (HTS 매수 감지 포함)
+Dec 04 15:07:38 orionhunter7.cafe24.com python[337343]: 2026-12-04 15:07:38 INFO engine.order_reconciler | [OR] periodic sync completed: 1 user(s), interval=60s (HTS 매수 감지 포함)
+Dec 04 15:08:38 orionhunter7.cafe24.com python[337343]: 2026-12-04 15:08:38 INFO engine.order_reconciler | [OR] periodic sync completed: 1 user(s), interval=60s (HTS 매수 감지 포함)
+Dec 04 15:09:38 orionhunter7.cafe24.com python[337343]: 2026-12-04 15:09:38 INFO engine.order_reconciler | [OR] periodic sync completed: 1 user(s), interval=60s (HTS 매수 감지 포함)
+Dec 04 15:10:39 orionhunter7.cafe24.com python[337343]: 2026-12-04 15:10:39 INFO engine.order_reconciler | [OR] periodic sync completed: 1 user(s), interval=60s (HTS 매수 감지 포함)
+Dec 04 15:11:39 orionhunter7.cafe24.com python[337343]: 2026-12-04 15:11:39 INFO engine.order_reconciler | [OR] periodic sync completed: 1 user(s), interval=60s (HTS 매수 감지 포함)
+Dec 04 15:12:39 orionhunter7.cafe24.com python[337343]: 2026-12-04 15:12:39 INFO engine.order_reconciler | [OR] periodic sync completed: 1 user(s), interval=60s (HTS 매수 감지 포함)
+Dec 04 15:13:40 orionhunter7.cafe24.com python[337343]: 2026-12-04 15:13:40 INFO engine.order_reconciler | [OR] periodic sync completed: 1 user(s), interval=60s (HTS 매수 감지 포함)
+0
+ls: cannot access 'services/data/.investor_copy_off': No such file or directory
+
+[exited with code 0]
