@@ -662,6 +662,20 @@ class OrderReconciler:
                                        f"| {type(_pe).__name__}: {_pe}")
                     if _pb is not None:
                         _pb_extra["meta"], _entry_price = _pb
+                    # ✅ 1204-01 F3 (12/04): 늦은 확정 — 실제 체결 시각(executed_at)이 확정 처리 시각보다
+                    #   120초 넘게 이르면 감사 시각 = 실제 체결 시각. 아니면 지금처럼 None(now_kst). 보통 흐름은 같은 값.
+                    _audit_ts = None
+                    try:
+                        if executed_at:
+                            from datetime import datetime as _dt
+                            from zoneinfo import ZoneInfo as _ZI
+                            _ex = _dt.fromisoformat(str(executed_at))
+                            if _ex.tzinfo is None:
+                                _ex = _ex.replace(tzinfo=_ZI("Asia/Seoul"))
+                            if (_dt.now(_ZI("Asia/Seoul")) - _ex).total_seconds() > 120:
+                                _audit_ts = str(executed_at)
+                    except Exception:
+                        _audit_ts = None
                     insert_trade_audit(
                         user_id=user_id,
                         ticker=ticker,
@@ -680,7 +694,7 @@ class OrderReconciler:
                         highest=meta.get("highest"),
                         ts_pct=meta.get("ts_pct"),
                         ts_armed=meta.get("ts_armed"),
-                        timestamp=None,  # ✅ 실시간 체결 시각 (now_kst())
+                        timestamp=_audit_ts,  # ✅ 실시간 체결 시각 (now_kst()) · 1204-01 F3 늦은 확정이면 executed_at
                         bar_time=meta.get("bar_time"),  # ✅ 해당 봉의 시각 (전략 신호 발생 봉)
                         note=meta.get("audit_note"),  # ✅ WO-26: "약매수 진입 · 익절 x%" / "약매수 포지션 · 기준 x%"
                         strategy_type=_strategy,

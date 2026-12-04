@@ -1,0 +1,19 @@
+1204-01 근거 — 서버 orionhunter7 에서 읽기 전용 조회 실행 출력 원문 (2026-12-04, Claude 세션)
+키·토큰·응답 본문은 출력하지 않음.
+
+[or_probe.py 11시 5x분]
+명령: ssh root@orionhunter7.cafe24.com 'cd /root/upbit-tradebot-mvp && venv/bin/python -I -' < or_probe.py
+출력:
+pyupbit 0.2.33
+status 200
+keys ['created_at', 'executed_volume', 'locked', 'market', 'ord_type', 'paid_fee', 'prevented_locked', 'price', 'remaining_fee', 'reserved_fee', 'side', 'smp_type']
+state cancel trades 1
+pyupbit_path_exc JSONDecodeError Expecting value: line 1 column 1 (char 0)
+(첫 줄 「0.2.33」은 pyupbit __version__ 문자열 · 설치 판은 dist-info 0.2.34)
+
+[or_probe2.py 12시 전]
+명령: ssh root@orionhunter7.cafe24.com 'cd /root/upbit-tradebot-mvp && venv/bin/python -I -' < or_probe2.py
+출력:
+body_as_form status 403 len 915 ctype text/html
+
+[or_probe3.py] 끝난 주문에 취소 요청 시험 — Claude Code 자동 모드가 막아 실행하지 않음.
