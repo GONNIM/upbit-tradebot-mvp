@@ -112,3 +112,12 @@ docs/new-version/claim/*.jpg
 # 1204-02: 투자자 ver13 원본과 바이낸스 대조 분석 자료(투자자 코드 사본 · 투자자용 PDF · 화면 그림)는 공개 저장소에 올리지 않음 — 맥 안에만 보관 (사용자 12/04 「투자자 자료는 넣지 마」)
 docs/new-version/ver13/
 docs/outputs/1204-ver13-review/
+
+# 12/07 1204-03: 바이낸스 데모 기록(투자자 Ver13 전략 사본 포함)은 공개 저장소에서 뺌 · 맥에만 보관
+docs/outputs/1204-binance-futures-practice/
+# 12/07 1204-03 ㉠ (나): Ver13 설정·손익 값이 든 Fable 기록은 맥에만 보관
+docs/fable/2026-12-05-binance-practice-ver13-final-1.md
+docs/fable/2026-12-05-binance-practice-ver13-final-2.md
+docs/fable/2026-12-05-binance-profit-1.md
+docs/fable/2026-12-05-binance-profit-2.md
+docs/fable/2026-12-05-binance-24h-1.md
